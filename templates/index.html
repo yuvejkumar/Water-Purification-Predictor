@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Water Purification Predictor</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+      min-height: 100vh;
+      color: #e0f7fa;
+      padding: 30px 16px;
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 28px;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: #ffffff;
+      letter-spacing: 0.5px;
+    }
+    .subtitle {
+      text-align: center;
+      font-size: 13px;
+      color: rgba(255,255,255,0.5);
+      margin-bottom: 28px;
+    }
+
+    .card {
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 16px;
+      padding: 24px;
+      backdrop-filter: blur(10px);
+    }
+
+    /* ── Input section ── */
+    .input-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .field label {
+      display: block;
+      font-size: 12px;
+      color: rgba(255,255,255,0.55);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+    .field input {
+      width: 100%;
+      padding: 11px 14px;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 10px;
+      color: #ffffff;
+      font-size: 15px;
+      outline: none;
+      transition: border 0.2s;
+    }
+    .field input::placeholder { color: rgba(255,255,255,0.3); }
+    .field input:focus { border-color: #00c6ff; }
+    .field .hint { font-size: 11px; color: rgba(255,255,255,0.3); margin-top: 4px; }
+
+    /* ── Button & Loading Animation ── */
+    .btn-predict {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+      padding: 13px;
+      background: linear-gradient(90deg, #00c6ff, #0072ff);
+      border: none;
+      border-radius: 10px;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      letter-spacing: 0.4px;
+      transition: all 0.2s;
+    }
+    .btn-predict:hover:not(:disabled)  { opacity: 0.88; }
+    .btn-predict:active:not(:disabled) { transform: scale(0.98); }
+    .btn-predict:disabled { opacity: 0.7; cursor: not-allowed; }
+
+    .spinner {
+      display: none; /* hidden by default */
+      width: 18px;
+      height: 18px;
+      border: 3px solid rgba(255,255,255,0.3);
+      border-radius: 50%;
+      border-top-color: #fff;
+      animation: spin 1s ease-in-out infinite;
+      margin-right: 10px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Results ── */
+    #results { display: none; margin-top: 28px; }
+
+    .metric-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .metric {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 12px;
+      padding: 14px 12px;
+      text-align: center;
+    }
+    .metric .m-label { font-size: 11px; color: rgba(255,255,255,0.45); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .metric .m-value { font-size: 26px; font-weight: 600; }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 600px) { .charts-grid { grid-template-columns: 1fr; } }
+
+    .chart-box {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .chart-box h3 { font-size: 13px; color: rgba(255,255,255,0.55); margin-bottom: 12px; font-weight: 500; }
+
+    .gauge-wrap {
+      position: relative;
+      height: 160px;
+    }
+    #gaugeCenterLabel {
+      position: absolute;
+      bottom: 0px;
+      width: 100%;
+      text-align: center;
+      font-size: 20px;
+      font-weight: 600;
+    }
+
+    /* ── Param bars ── */
+    .param-bar-section { margin-top: 16px; }
+    .param-bar-section h3 { font-size: 13px; color: rgba(255,255,255,0.55); margin-bottom: 14px; font-weight: 500; }
+    .bar-row { margin-bottom: 18px; }
+    .bar-row .bar-header { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
+    .bar-row .bar-track {
+      position: relative;
+      height: 10px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .bar-row .bar-normal-zone { position: absolute; height: 100%; background: rgba(29,200,130,0.18); }
+    .bar-row .bar-fill { position: absolute; left: 0; height: 100%; border-radius: 99px; transition: width 0.5s ease; }
+    .bar-row .bar-labels { display: flex; justify-content: space-between; font-size: 10px; color: rgba(255,255,255,0.3); margin-top: 3px; }
+    .bar-row .bar-labels .normal-tag { color: rgba(29,200,130,0.65); }
+
+    .status-badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    /* ── External Link Button ── */
+    .info-link-container {
+      text-align: center;
+      margin-top: 30px;
+    }
+    .info-link {
+      display: inline-flex;
+      align-items: center;
+      color: rgba(255,255,255,0.7);
+      font-size: 13px;
+      text-decoration: none;
+      border: 1px solid rgba(255,255,255,0.2);
+      padding: 10px 20px;
+      border-radius: 50px;
+      transition: all 0.3s ease;
+      background: rgba(255,255,255,0.02);
+    }
+    .info-link:hover {
+      color: #fff;
+      border-color: #00c6ff;
+      background: rgba(0, 198, 255, 0.1);
+      transform: translateY(-2px);
+    }
+    .info-link span { margin-right: 6px; font-size: 16px; }
+
+  </style>
+</head>
+<body>
+
+  <h1>💧 Water Purification Predictor</h1>
+  <p class="subtitle">Enter sensor readings to predict purification cycles</p>
+
+  <div class="card" style="max-width: 860px; margin: 0 auto;">
+
+    <!-- Inputs -->
+    <div class="input-grid">
+      <div class="field">
+        <label>DO — Dissolved Oxygen</label>
+        <input id="inp-do" type="number" step="0.1" placeholder="e.g. 6.5">
+        <div class="hint">Normal range: 6–8 mg/L</div>
+      </div>
+      <div class="field">
+        <label>COD — Chem. Oxygen Demand</label>
+        <input id="inp-cod" type="number" step="0.1" placeholder="e.g. 40">
+        <div class="hint">Normal: &lt;40 mg/L</div>
+      </div>
+      <div class="field">
+        <label>Current Recirculation Cycles</label>
+        <input id="inp-rec" type="number" step="1" placeholder="e.g. 3">
+        <div class="hint">Cycles already completed</div>
+      </div>
+    </div>
+
+    <!-- Predict Button -->
+    <button id="predictBtn" class="btn-predict" onclick="runPredict()">
+      <div id="btnSpinner" class="spinner"></div>
+      <span id="btnText">Predict &amp; Analyze</span>
+    </button>
+
+    <!-- Results -->
+    <div id="results">
+
+      <div class="metric-row" id="metricCards"></div>
+
+      <div class="charts-grid">
+        <div class="chart-box">
+          <h3>Parameter status vs normal range</h3>
+          <div style="position:relative;height:220px;"><canvas id="radarChart"></canvas></div>
+        </div>
+        <div class="chart-box">
+          <h3>Recirculation progress</h3>
+          <div style="position:relative;height:220px;"><canvas id="progressChart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="chart-box" style="margin-bottom:16px;">
+        <h3>Overall water quality gauge</h3>
+        <div class="gauge-wrap">
+          <canvas id="gaugeChart"></canvas>
+          <div id="gaugeCenterLabel"></div>
+        </div>
+      </div>
+
+      <div class="chart-box param-bar-section">
+        <h3>Parameter breakdown</h3>
+        <div id="barRows"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Educational Link Button -->
+  <div class="info-link-container">
+    <a href="https://en.wikipedia.org/wiki/Water_purification" target="_blank" class="info-link">
+      <span>📖</span> Know more about Water Treatment Processes
+    </a>
+  </div>
+
+<script>
+let radarInst, progressInst, gaugeInst;
+
+function qualityScore(doVal, codVal) {
+  let s1 = 0;
+  if (doVal >= 6 && doVal <= 8) s1 = 100;
+  else if (doVal >= 4 && doVal < 6) s1 = 50 + (doVal - 4) / 2 * 50;
+  else if (doVal > 8 && doVal <= 10) s1 = 50 + (10 - doVal) / 2 * 50;
+  else s1 = Math.max(0, doVal / 4 * 50);
+  let s2 = codVal <= 40 ? 100 - (codVal / 40) * 30
+         : codVal <= 100 ? 70 - ((codVal - 40) / 60) * 50
+         : Math.max(0, 20 - ((codVal - 100) / 100) * 20);
+  return Math.round((s1 + s2) / 2);
+}
+function qColor(s)  { return s >= 75 ? '#1dcb82' : s >= 45 ? '#f59e0b' : '#ef4444'; }
+function qLabel(s)  { return s >= 75 ? 'Good' : s >= 45 ? 'Moderate' : 'Poor'; }
+
+async function runPredict() {
+  const doVal  = parseFloat(document.getElementById('inp-do').value);
+  const codVal = parseFloat(document.getElementById('inp-cod').value);
+  const recVal = parseInt(document.getElementById('inp-rec').value);
+  
+  if (isNaN(doVal) || isNaN(codVal) || isNaN(recVal)) {
+    alert('Please fill in all three fields'); return;
+  }
+
+  // Hide old results if running again
+  document.getElementById('results').style.display = 'none';
+
+  // --- START LOADING ANIMATION ---
+  const btn = document.getElementById('predictBtn');
+  const spinner = document.getElementById('btnSpinner');
+  const btnText = document.getElementById('btnText');
+  
+  btn.disabled = true;
+  spinner.style.display = 'block';
+  btnText.innerText = 'Scanning & Analyzing Data...';
+
+  // --- FAKE DELAY (1.5 seconds) ---
+  await new Promise(resolve => setTimeout(resolve, 1500));
+
+  try {
+    // Call Flask backend
+    const form = new FormData();
+    form.append('DO', doVal);
+    form.append('COD', codVal);
+    form.append('recirculation', recVal);
+    const res  = await fetch('/predict', { method: 'POST', body: form });
+    const data = await res.json();
+
+    const required  = data.required;
+    const remaining = data.remaining;
+    const quality   = qualityScore(doVal, codVal);
+    const color     = qColor(quality);
+    const recPct    = required > 0 ? Math.min(100, Math.round((recVal / required) * 100)) : 100;
+
+    // Show Results
+    document.getElementById('results').style.display = 'block';
+
+    // Metric cards
+    const metrics = [
+      { label: 'Quality Score',       value: quality + '%',  color },
+      { label: 'Total Cycles Needed', value: required,       color: '#38bdf8' },
+      { label: 'Cycles Completed',    value: recVal,         color: '#1dcb82' },
+      { label: 'Cycles Remaining',    value: remaining,      color: remaining === 0 ? '#1dcb82' : '#f59e0b' },
+    ];
+    document.getElementById('metricCards').innerHTML = metrics.map(m => `
+      <div class="metric">
+        <div class="m-label">${m.label}</div>
+        <div class="m-value" style="color:${m.color}">${m.value}</div>
+      </div>`).join('');
+
+    // Radar
+    const doNorm  = Math.min(100, Math.round((doVal / 8)   * 100));
+    const codNorm = Math.min(100, Math.round((1 - codVal / 120) * 100));
+    if (radarInst) radarInst.destroy();
+    radarInst = new Chart(document.getElementById('radarChart'), {
+      type: 'radar',
+      data: {
+        labels: ['DO level', 'COD purity', 'Recirculation', 'Overall quality'],
+        datasets: [
+          { label: 'Current', data: [doNorm, codNorm, recPct, quality], fill: true,
+            backgroundColor: 'rgba(0,198,255,0.15)', borderColor: '#00c6ff',
+            pointBackgroundColor: '#00c6ff', pointRadius: 4, borderWidth: 2 },
+          { label: 'Target', data: [100,100,100,100], fill: false,
+            borderColor: 'rgba(255,255,255,0.2)', borderDash: [4,3], pointRadius: 0, borderWidth: 1 }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: { r: {
+          min: 0, max: 100,
+          ticks: { stepSize: 25, color: 'rgba(255,255,255,0.35)', font: { size: 10 }, backdropColor: 'transparent' },
+          grid: { color: 'rgba(255,255,255,0.1)' },
+          angleLines: { color: 'rgba(255,255,255,0.1)' },
+          pointLabels: { color: 'rgba(255,255,255,0.65)', font: { size: 11 } }
+        }}
+      }
+    });
+
+    // Doughnut progress
+    if (progressInst) progressInst.destroy();
+    progressInst = new Chart(document.getElementById('progressChart'), {
+      type: 'doughnut',
+      data: {
+        labels: ['Completed', 'Remaining'],
+        datasets: [{ data: [recVal, remaining],
+          backgroundColor: ['#1dcb82', remaining === 0 ? '#1a3a2a' : '#f59e0b'],
+          borderWidth: 0, hoverOffset: 6 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, cutout: '68%',
+        plugins: { legend: { display: false },
+          tooltip: { callbacks: { label: c => `${c.label}: ${c.raw} cycles` } } }
+      },
+      plugins: [{
+        id: 'center',
+        afterDraw(chart) {
+          const { ctx } = chart;
+          const cx = (chart.chartArea.left + chart.chartArea.right) / 2;
+          const cy = (chart.chartArea.top  + chart.chartArea.bottom) / 2;
+          ctx.save();
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#00c6ff'; ctx.font = '700 22px Segoe UI,sans-serif';
+          ctx.fillText(recPct + '%', cx, cy - 8);
+          ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.font = '400 11px Segoe UI,sans-serif';
+          ctx.fillText('complete', cx, cy + 10);
+          ctx.restore();
+        }
+      }]
+    });
+
+    // Gauge
+    if (gaugeInst) gaugeInst.destroy();
+    gaugeInst = new Chart(document.getElementById('gaugeChart'), {
+      type: 'doughnut',
+      data: {
+        datasets: [{
+          data: [quality, 100 - quality],
+          backgroundColor: [color, 'rgba(255,255,255,0.07)'],
+          borderWidth: 0, circumference: 180, rotation: 270
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, cutout: '72%',
+        plugins: { legend: { display: false }, tooltip: { enabled: false } }
+      }
+    });
+    document.getElementById('gaugeCenterLabel').textContent = qLabel(quality) + ' · ' + quality + '%';
+    document.getElementById('gaugeCenterLabel').style.color = color;
+
+    // Param bars
+    const params = [
+      { label: 'Dissolved Oxygen',          val: doVal,  max: 12,  goodMin: 6, goodMax: 8,  unit: 'mg/L' },
+      { label: 'Chemical Oxygen Demand',    val: codVal, max: 120, goodMin: 0, goodMax: 40, unit: 'mg/L' }
+    ];
+    document.getElementById('barRows').innerHTML = params.map(p => {
+      const pct  = Math.min(100, (p.val / p.max) * 100);
+      const gMin = (p.goodMin / p.max) * 100;
+      const gMax = (p.goodMax / p.max) * 100;
+      const ok   = p.val >= p.goodMin && p.val <= p.goodMax;
+      const bc   = ok ? '#1dcb82' : '#ef4444';
+      const st   = ok ? 'Normal' : (p.val < p.goodMin ? 'Low' : 'High');
+      return `
+      <div class="bar-row">
+        <div class="bar-header">
+          <span>${p.label}</span>
+          <span style="display:flex;align-items:center;gap:8px;">
+            <span style="color:${bc};font-weight:600;">${p.val} ${p.unit}</span>
+            <span class="status-badge" style="background:${bc}22;color:${bc};">${st}</span>
+          </span>
+        </div>
+        <div class="bar-track">
+          <div class="bar-normal-zone" style="left:${gMin}%;width:${gMax - gMin}%;"></div>
+          <div class="bar-fill" style="width:${pct}%;background:${bc};"></div>
+        </div>
+        <div class="bar-labels">
+          <span>0</span>
+          <span class="normal-tag">Normal ${p.goodMin}–${p.goodMax}</span>
+          <span>${p.max}+</span>
+        </div>
+      </div>`;
+    }).join('');
+
+  } catch (error) {
+    alert("An error occurred while connecting to the server.");
+  } finally {
+    // --- STOP LOADING ANIMATION ---
+    btn.disabled = false;
+    spinner.style.display = 'none';
+    btnText.innerText = 'Predict & Analyze';
+  }
+}
+</script>
+</body>
+</html>
